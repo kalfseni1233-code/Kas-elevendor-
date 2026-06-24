@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoring Kas Kelas - Elevendor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+</head>
+<body class="bg-slate-100 font-sans">
+
+    <nav class="bg-indigo-600 text-white shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <i class="fa-solid fa-wallet text-xl"></i>
+                <span class="font-bold text-lg tracking-wide">KasKelas.id (Elevendor)</span>
+            </div>
+            <div class="flex items-center space-x-2">
+                <div class="text-[10px] sm:text-xs bg-indigo-700 px-2 py-1 rounded-lg border border-indigo-400">
+                    Peran: <span id="status-peran-teks" class="font-bold">SISWA</span>
+                </div>
+                <button id="btn-login-petugas" onclick="loginPetugas()" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-3 py-1.5 rounded-md transition shadow-sm">
+                    <i class="fa-solid fa-lock mr-1"></i> Masuk
+                </button>
+                <button id="btn-logout-petugas" onclick="logoutPetugas()" class="hidden bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold px-3 py-1.5 rounded-md transition shadow-sm">
+                    Keluar
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 space-y-6" id="area-laporan-pdf">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-indigo-500 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-gray-500 font-medium uppercase">Total Saldo Kas</p>
+                        <h3 id="total-saldo" class="text-xl font-bold text-slate-800 mt-1">Rp 0</h3>
+                    </div>
+                    <div class="bg-indigo-100 p-3 rounded-lg text-indigo-600"><i class="fa-solid fa-scale-balanced text-xl"></i></div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-500 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-gray-500 font-medium uppercase">Total Pemasukan</p>
+                        <h3 id="total-pemasukan" class="text-xl font-bold text-emerald-600 mt-1">Rp 0</h3>
+                    </div>
+                    <div class="bg-emerald-100 p-3 rounded-lg text-emerald-600"><i class="fa-solid fa-arrow-trend-up text-xl"></i></div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-rose-500 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-gray-500 font-medium uppercase">Total Pengeluaran</p>
+                        <h3 id="total-pengeluaran" class="text-xl font-bold text-rose-600 mt-1">Rp 0</h3>
+                    </div>
+                    <div class="bg-rose-100 p-3 rounded-lg text-rose-600"><i class="fa-solid fa-arrow-trend-down text-xl"></i></div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm p-5">
+                <div class="flex justify-between items-center mb-4 flex-wrap gap-2">
+                    <h2 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-list-check text-indigo-500 mr-2"></i>Riwayat Arus Kas</h2>
+                    <div class="flex items-center space-x-2">
+                        <button onclick="eksporKePDF()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-md transition shadow-sm flex items-center">
+                            <i class="fa-solid fa-file-pdf mr-1.5"></i> Cetak PDF
+                        </button>
+                        <span class="text-xs bg-emerald-50 px-2 py-1 rounded text-emerald-600 font-medium">Cloud Online</span>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm text-gray-600">
+                        <thead class="bg-slate-50 text-slate-700 uppercase text-xs tracking-wider">
+                            <tr>
+                                <th class="p-3">Tanggal</th>
+                                <th class="p-3">Keterangan</th>
+                                <th class="p-3">Tipe</th>
+                                <th class="p-3 text-right">Nominal</th>
+                                <th id="th-aksi" class="p-3 text-center" style="display: none;">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabel-transaksi" class="divide-y divide-gray-100">
+                            <tr>
+                                <td colspan="5" class="p-3 text-center text-gray-400 text-xs">Memuat data cloud...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="space-y-6">
+            <div id="panel-input-transaksi" class="bg-white rounded-xl shadow-sm p-5 border border-indigo-50" style="display: none;">
+                <h2 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-circle-plus text-indigo-500 mr-2"></i>Input Transaksi</h2>
+                <form id="form-transaksi" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Keterangan</label>
+                        <input type="text" id="ket-transaksi" placeholder="Contoh: Kas Minggu ke-1 / Beli Galon" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm" required>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Tipe</label>
+                            <select id="tipe-transaksi" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm">
+                                <option value="masuk">Uang Masuk (+)</option>
+                                <option value="keluar">Uang Keluar (-)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Nominal (Rp)</label>
+                            <input type="number" id="nominal-transaksi" placeholder="Jumlah" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 rounded-lg text-sm shadow-sm">
+                        <i class="fa-solid fa-floppy-disk mr-2"></i>Simpan Ke Cloud
+                    </button>
+                </form>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm p-5">
+                <div class="flex justify-between items-center mb-1 flex-wrap gap-2">
+                    <h2 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-user-check text-indigo-500 mr-2"></i>Status Kas Siswa</h2>
+                    <button id="btn-tambah-siswa" onclick="tambahSiswa()" class="hidden text-xs bg-indigo-50 text-indigo-600 hover:bg-indigo-100 font-semibold px-2 py-1 rounded">
+                        + Siswa
+                    </button>
+                </div>
+                <div class="my-3">
+                    <label class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Pilih Bulan Tagihan:</label>
+                    <select id="pilih-bulan-kas" onchange="gantiBulan()" class="w-full p-2 border border-gray-300 bg-slate-50 text-slate-700 rounded-lg text-xs">
+                        <option value="Juli">Juli</option>
+                        <option value="Agustus">Agustus</option>
+                        <option value="September">September</option>
+                        <option value="Oktober">Oktober</option>
+                        <option value="November">November</option>
+                        <option value="Desember">Desember</option>
+                        <option value="Januari">Januari</option>
+                        <option value="Februari">Februari</option>
+                        <option value="Maret">Maret</option>
+                        <option value="April">April</option>
+                        <option value="Mei">Mei</option>
+                        <option value="Juni">Juni</option>
+                    </select>
+                </div>
+                <div class="space-y-3 max-h-60 overflow-y-auto pr-1" id="daftar-siswa">
+                    <p class="text-center text-gray-400 text-xs py-4">Memuat daftar siswa...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Konfigurasi Firebase Anda
+        const firebaseConfig = {
+            apiKey: "AIzaSyA0HnwxwT15k81-ags0Fzzk5yfr4OHouBU", 
+            authDomain: "arus-kas-elevendor.firebaseapp.com",
+            databaseURL: "https://arus-kas-elevendor-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "arus-kas-elevendor",
+            storageBucket: "arus-kas-elevendor.appspot.com"
+        };
+
+        // Inisialisasi Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let dataKas = [];
+        let dataSiswa = [];
+        let peranSekarang = 'siswa'; 
+        let bulanAktif = 'Juli';
+
+        function loginPetugas() {
+            setTimeout(function() {
+                const password = prompt("Masukkan Password Rahasia:");
+                if (password === "wali5") {
+                    peranSekarang = "admin";
+                    alert("Selamat datang Ketua / Wali Kelas! Akses Penuh Terbuka.");
+                    sistemLoginSukses();
+                } else if (password === "kas5") {
+                    peranSekarang = "bendahara";
+                    alert("Selamat datang Bendahara! Akses Pengisian Terbuka (Akses Hapus Terkunci).");
+                    sistemLoginSukses();
+                } else if (password !== null) {
+                    alert("Password salah!");
+                }
+            }, 50);
+        }
+
+        function sistemLoginSukses() {
+            document.getElementById('btn-login-petugas').classList.add('hidden');
+            document.getElementById('btn-logout-petugas').classList.remove('hidden');
+            document.getElementById('status-peran-teks').innerText = peranSekarang.toUpperCase();
+            renderUI();
+        }
+
+        function logoutPetugas() {
+            peranSekarang = 'siswa';
+            document.getElementById('btn-login-petugas').classList.remove('hidden');
+            document.getElementById('btn-logout-petugas').classList.add('hidden');
+            document.getElementById('status-peran-teks').innerText = "SISWA";
+            alert("Akses dikunci kembali.");
+            renderUI();
+        }
+
+        function formatRupiah(angka) {
+            return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(angka);
+        }
+
+        function gantiBulan() {
+            bulanAktif = document.getElementById('pilih-bulan-kas').value;
+            renderUI();
+        }
+
+        // Ambil Data Transaksi Real-time
+        db.ref('dataKas').on('value', (snapshot) => {
+            dataKas = [];
+            snapshot.forEach((childSnapshot) => {
+                let item = childSnapshot.val();
+                item.fbKey = childSnapshot.key;
+                dataKas.push(item);
+            });
+            dataKas.sort((a, b) => b.id - a.id);
+            renderUI();
+        });
+
+        // Ambil Data Siswa Real-time
+        db.ref('dataSiswa').on('value', (snapshot) => {
+            dataSiswa = [];
+            snapshot.forEach((childSnapshot) => {
+                let siswa = childSnapshot.val();
+                siswa.fbKey = childSnapshot.key;
+                dataSiswa.push(siswa);
+            });
+            renderUI();
+        });
+
+        function renderUI() {
+            let totalMasuk = 0;
+            let totalKeluar = 0;
+            
+            dataKas.forEach(item => {
+                if(item.tipe === 'masuk') totalMasuk += item.nominal;
+                if(item.tipe === 'keluar') totalKeluar += item.nominal;
+            });
+            let totalSaldo = totalMasuk - totalKeluar;
+
+            document.getElementById('total-saldo').innerText = formatRupiah(totalSaldo);
+            document.getElementById('total-pemasukan').innerText = formatRupiah(totalMasuk);
+            document.getElementById('total-pengeluaran').innerText = formatRupiah(totalKeluar);
+
+            document.getElementById('panel-input-transaksi').style.display = (peranSekarang === 'siswa') ? 'none' : 'block';
+            
+            const btnTambahSiswa = document.getElementById('btn-tambah-siswa');
+            if (peranSekarang === 'admin') btnTambahSiswa.classList.remove('hidden');
+            else btnTambahSiswa.classList.add('hidden');
+
+            document.getElementById('th-aksi').style.display = (peranSekarang === 'admin') ? '' : 'none';
+
+            const tabelBody = document.getElementById('tabel-transaksi');
+            tabelBody.innerHTML = '';
+            
+            if(dataKas.length === 0) {
+                tabelBody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-400 text-xs">Belum ada riwayat transaksi.</td></tr>`;
+            }
+
+            dataKas.forEach((item) => {
+                const badgeTipe = item.tipe === 'masuk' 
+                    ? '<span class="bg-emerald-100 text-emerald-800 text-xs px-2.5 py-0.5 rounded-full font-medium">Masuk</span>' 
+                    : '<span class="bg-rose-100 text-rose-800 text-xs px-2.5 py-0.5 rounded-full font-medium">Keluar</span>';
+                
+                const warnaNominal = item.tipe === 'masuk' ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold';
+                const tanda = item.tipe === 'masuk' ? '+' : '-';
+
+                const tdHapus = peranSekarang === 'admin' 
+                    ? `<td class="p-3 text-center"><button onclick="hapusTransaksi('${item.fbKey}')" class="text-rose-500 hover:text-rose-700 p-1"><i class="fa-regular fa-trash-can"></i></button></td>`
+                    : '';
+
+                tabelBody.innerHTML += `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-3 text-xs text-gray-500">${item.tanggal}</td>
+                        <td class="p-3 font-medium text-slate-700">${item.keterangan}</td>
+                        <td class="p-3">${badgeTipe}</td>
+                        <td class="p-3 text-right ${warnaNominal}">${tanda} ${formatRupiah(item.nominal)}</td>
+                        ${tdHapus}
+                    </tr>
+                `;
+            });
+
+            const containerSiswa = document.getElementById('daftar-siswa');
+            containerSiswa.innerHTML = '';
+            
+            if(dataSiswa.length === 0) {
+                containerSiswa.innerHTML = `<p class="text-center text-gray-400 text-xs py-4">Belum ada data siswa. Silakan masuk sebagai admin untuk menambah siswa perdana.</p>`;
+            }
+
+            dataSiswa.forEach((siswa) => {
+                if (!siswa.riwayatBulan) siswa.riwayatBulan = {};
+                if (!siswa.riwayatBulan[bulanAktif]) siswa.riwayatBulan[bulanAktif] = 'Nunggak';
+
+                const statusSekarang = siswa.riwayatBulan[bulanAktif];
+                const statusBadge = statusSekarang === 'Lunas'
+                    ? '<span class="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-md font-semibold">Lunas</span>'
+                    : '<span class="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md font-semibold">Belum Bayar</span>';
+                
+                let tombolAksiSiswa = '';
+                if (peranSekarang === 'admin') {
+                    tombolAksiSiswa = `
+                        <button onclick="ubahNamaSiswa('${siswa.fbKey}', '${siswa.nama}')" class="text-xs text-blue-600 hover:underline font-medium">Nama</button>
+                        <span class="text-gray-300">|</span>
+                        <button onclick="toggleStatusSiswa('${siswa.fbKey}', '${statusSekarang}')" class="text-xs text-indigo-600 hover:underline font-medium">Status</button>
+                    `;
+                } else if (peranSekarang === 'bendahara') {
+                    tombolAksiSiswa = `<button onclick="toggleStatusSiswa('${siswa.fbKey}', '${statusSekarang}')" class="text-xs text-indigo-600 hover:underline font-medium">Ubah Status</button>`;
+                }
+
+                containerSiswa.innerHTML += `
+                    <div class="flex justify-between items-center p-2 bg-slate-50 rounded-lg border border-slate-100">
+                        <span class="text-sm font-medium text-slate-700">${siswa.nama}</span>
+                        <div class="flex items-center space-x-2">
+                            ${statusBadge}
+                            ${tombolAksiSiswa}
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        document.getElementById('form-transaksi').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const keterangan = document.getElementById('ket-transaksi').value;
+            const tipe = document.getElementById('tipe-transaksi').value;
+            const nominal = parseInt(document.getElementById('nominal-transaksi').value);
+            const tanggalHariIni = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+
+            db.ref('dataKas').push({
+                id: Date.now(),
+                tanggal: tanggalHariIni,
+                keterangan: keterangan,
+                tipe: tipe,
+                nominal: nominal
+            }).then(() => {
+                document.getElementById('form-transaksi').reset();
+            }).catch(err => alert("Gagal menyimpan: " + err.message));
+        });
+
+        function hapusTransaksi(fbKey) {
+            if(peranSekarang !== 'admin') return;
+            if(confirm("Hapus catatan transaksi ini dari cloud?")) {
+                db.ref('dataKas/' + fbKey).remove();
+            }
+        }
+
+        function toggleStatusSiswa(fbKey, statusLama) {
+            const statusBaru = (statusLama === 'Lunas') ? 'Nunggak' : 'Lunas';
+            db.ref('dataSiswa/' + fbKey + '/riwayatBulan/' + bulanAktif).set(statusBaru);
+        }
+
+        function ubahNamaSiswa(fbKey, namaLama) {
+            const namaBaru = prompt("Ubah nama siswa:", namaLama);
+            if (namaBaru && namaBaru.trim() !== "") {
+                db.ref('dataSiswa/' + fbKey + '/nama').set(namaBaru.trim());
+            }
+        }
+
+        function tambahSiswa() {
+            const namaSiswa = prompt("Masukkan nama siswa baru:");
+            if (namaSiswa && namaSiswa.trim() !== "") {
+                let riwayatAwal = {};
+                riwayatAwal[bulanAktif] = 'Nunggak';
+                db.ref('dataSiswa').push({
+                    nama: namaSiswa.trim(),
+                    riwa
